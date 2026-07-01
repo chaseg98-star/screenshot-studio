@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Screenshot Text Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-font-smoothing:antialiased; }
+  body{ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#f2f2f7; color:#1c1c1e; display:flex; min-height:100vh; }
+
+  .panel{ width:340px; flex-shrink:0; padding:22px; height:100vh; overflow-y:auto; background:#fff; border-right:1px solid #e5e5ea; }
+  .panel h1{ font-size:19px; font-weight:700; }
+  .panel .sub{ font-size:12.5px; color:#8e8e93; margin:4px 0 18px; line-height:1.4; }
+  .grouplabel{ font-size:11px; font-weight:700; color:#8e8e93; text-transform:uppercase; letter-spacing:.5px; margin:18px 0 8px; }
+  .btn{ width:100%; padding:11px; border:none; border-radius:10px; font-size:14px; font-weight:600; cursor:pointer; margin-bottom:8px; display:flex; align-items:center; justify-content:center; gap:7px; }
+  .btn-primary{ background:#0a7cff; color:#fff; }
+  .btn-neutral{ background:#ececef; color:#000; }
+  .btn-tool{ background:#ececef; color:#000; }
+  .btn-tool.active{ background:#0a7cff; color:#fff; }
+  .btn-danger{ background:#ffe5e3; color:#ff3b30; }
+  .btn:active{ opacity:.85; }
+  .btn.small{ padding:8px; font-size:13px; }
+
+  .colorbox{ display:flex; align-items:center; gap:10px; padding:10px; background:#f2f2f7; border-radius:10px; margin-bottom:8px; }
+  .swatch{ width:34px; height:34px; border-radius:8px; border:2px solid #fff; box-shadow:0 0 0 1px #d1d1d6; flex-shrink:0; }
+  .colorbox .hex{ font-size:13px; font-family:ui-monospace,Menlo,monospace; color:#333; }
+  input[type=color]{ width:34px; height:34px; border:none; background:none; padding:0; cursor:pointer; }
+
+  .ctl{ margin-bottom:10px; }
+  .ctl label{ display:block; font-size:12px; font-weight:600; color:#636366; margin-bottom:5px; }
+  .ctl textarea, .ctl select, .ctl input[type=number]{ width:100%; padding:8px 10px; border:1px solid #d1d1d6; border-radius:8px; font-size:14px; font-family:inherit; background:#fff; }
+  .ctl textarea{ resize:vertical; min-height:44px; }
+  .row2{ display:flex; gap:8px; }
+  .row2 .ctl{ flex:1; }
+  .textctls{ background:#f7f7fa; border:1px solid #ececef; border-radius:12px; padding:12px; margin-top:6px; }
+  .textctls.disabled{ opacity:.45; pointer-events:none; }
+  .hint{ font-size:11.5px; color:#8e8e93; line-height:1.5; margin-top:6px; }
+  .steps{ font-size:12.5px; color:#48484a; line-height:1.6; padding-left:18px; }
+  .steps li{ margin-bottom:4px; }
+
+  .stage-wrap{ flex:1; display:flex; align-items:center; justify-content:center; padding:36px; overflow:auto; }
+  .empty{ text-align:center; color:#8e8e93; }
+  .empty svg{ opacity:.3; margin-bottom:14px; }
+  #stage{ position:relative; box-shadow:0 20px 60px rgba(0,0,0,.22); background:#fff; user-select:none; }
+  #baseImg{ display:block; width:100%; height:100%; pointer-events:none; }
+  #stage.mode-eyedrop{ cursor:crosshair; }
+  #stage.mode-cover{ cursor:crosshair; }
+  #stage.mode-text{ cursor:text; }
+
+  .obj{ position:absolute; }
+  .obj.cover{ background:#fff; }
+  .obj.text{ color:#000; white-space:pre; line-height:1.25; padding:0; cursor:move; outline:none; }
+  .obj.selected{ outline:1.5px dashed #0a7cff; outline-offset:1px; }
+  .obj .h{ position:absolute; display:none; z-index:10; }
+  .obj.selected .h{ display:flex; }
+  body:not(.exporting) .obj.selected .h{ display:flex; }
+  .exporting .obj{ outline:none !important; }
+  .exporting .obj .h{ display:none !important; }
+  .h.del{ top:-11px; right:-11px; width:22px; height:22px; border-radius:50%; background:#ff3b30; color:#fff; align-items:center; justify-content:center; font-size:14px; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.3); }
+  .h.resize{ bottom:-9px; right:-9px; width:18px; height:18px; border-radius:50%; background:#0a7cff; border:2px solid #fff; cursor:nwse-resize; box-shadow:0 1px 4px rgba(0,0,0,.3); }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <a href="index.html" style="display:inline-block;font-size:13px;font-weight:600;color:#0a7cff;text-decoration:none;margin-bottom:12px;">← All tools</a>
+    <h1>Screenshot Editor</h1>
+    <div class="sub">Load your own screenshot, then cover the old text and retype it — matching the exact color &amp; font. No AI.</div>
+
+    <input type="file" id="file" accept="image/*" style="display:none" onchange="onFile(event)">
+    <button class="btn btn-primary" onclick="document.getElementById('file').click()">⬆︎ Upload a screenshot</button>
+    <button class="btn btn-neutral small" onclick="loadSample()">Try it with a sample</button>
+
+    <div class="grouplabel">1 · Pick a color from the image</div>
+    <div class="colorbox">
+      <div class="swatch" id="swatch" style="background:#000"></div>
+      <div class="hex" id="hexlabel">#000000</div>
+      <input type="color" id="manualColor" value="#000000" oninput="setPicked(this.value)" title="Or choose manually">
+    </div>
+    <button class="btn btn-tool" id="eyeBtn" onclick="setMode('eyedrop')">💧 Eyedropper — click the image to grab its color</button>
+
+    <div class="grouplabel">2 · Tools</div>
+    <button class="btn btn-tool" id="coverBtn" onclick="setMode('cover')">▭ Cover old text (drag a box, filled with picked color)</button>
+    <button class="btn btn-tool" id="textBtn" onclick="setMode('text')">T Add new text (click where you want it)</button>
+
+    <div class="textctls disabled" id="textctls">
+      <div class="ctl">
+        <label>Selected text</label>
+        <textarea id="txtContent" oninput="updateSelText()" placeholder="Type here…"></textarea>
+      </div>
+      <div class="ctl">
+        <label>Font</label>
+        <select id="txtFont" onchange="applyTextStyle()">
+          <option value="-apple-system,'SF Pro Text','Helvetica Neue',sans-serif">San Francisco (iPhone)</option>
+          <option value="'Roboto',sans-serif">Roboto (Android)</option>
+          <option value="'Open Sans',sans-serif">Open Sans (Instagram-ish)</option>
+          <option value="'Helvetica Neue',Helvetica,Arial,sans-serif">Helvetica / Arial</option>
+          <option value="Georgia,'Times New Roman',serif">Georgia (serif)</option>
+          <option value="ui-monospace,Menlo,monospace">Monospace</option>
+        </select>
+      </div>
+      <div class="row2">
+        <div class="ctl">
+          <label>Size (px)</label>
+          <input type="number" id="txtSize" value="16" min="6" max="120" oninput="applyTextStyle()">
+        </div>
+        <div class="ctl">
+          <label>Weight</label>
+          <select id="txtWeight" onchange="applyTextStyle()">
+            <option value="400">Regular</option>
+            <option value="500">Medium</option>
+            <option value="700">Bold</option>
+          </select>
+        </div>
+      </div>
+      <div class="ctl">
+        <label>Text color (uses picked color — click to apply)</label>
+        <button class="btn btn-neutral small" style="margin:0" onclick="applyPickedToText()">Apply picked color to this text</button>
+      </div>
+      <button class="btn btn-danger small" style="margin:0" onclick="deleteSelected()">Delete selected</button>
+    </div>
+
+    <div class="grouplabel">3 · Save</div>
+    <button class="btn btn-primary" onclick="exportPng()">⬇︎ Download edited screenshot</button>
+
+    <div class="grouplabel">How to use</div>
+    <ol class="steps">
+      <li>Upload your screenshot.</li>
+      <li>Eyedropper → click the message bubble to grab its background color.</li>
+      <li>Cover → drag a box over the old text to hide it.</li>
+      <li>Eyedropper → click the old text color; Add text → type your new line; match the font &amp; size.</li>
+      <li>Download.</li>
+    </ol>
+    <div class="hint">For mockups &amp; jokes only. Covering works best on solid-color bubbles.</div>
+  </div>
+
+  <div class="stage-wrap">
+    <div class="empty" id="empty">
+      <svg width="90" height="90" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M3 16l5-5 4 4 3-3 6 6" stroke="currentColor" stroke-width="1.5"/><circle cx="9" cy="9" r="1.6" fill="currentColor"/></svg>
+      <div>Upload a screenshot to start</div>
+    </div>
+    <div id="stage" style="display:none">
+      <img id="baseImg" alt="">
+    </div>
+  </div>
+
+  <canvas id="sampleCanvas" style="display:none"></canvas>
+
+<script>
+  const stage = document.getElementById('stage');
+  const baseImg = document.getElementById('baseImg');
+  const sc = document.getElementById('sampleCanvas');
+  const sctx = sc.getContext('2d', { willReadFrequently:true });
+  let natW=0, natH=0, dispW=0, dispH=0, scaleInv=1;
+  let mode='none';
+  let picked='#000000';
+  let selected=null;
+
+  const MAXW=420, MAXH=780;
+
+  function onFile(e){
+    const f = e.target.files[0]; if(!f) return;
+    const r = new FileReader();
+    r.onload = () => loadImage(r.result);
+    r.readAsDataURL(f);
+  }
+
+  function loadImage(src){
+    const im = new Image();
+    im.onload = () => {
+      natW = im.naturalWidth; natH = im.naturalHeight;
+      let s = Math.min(MAXW/natW, MAXH/natH, 1);
+      dispW = Math.round(natW*s); dispH = Math.round(natH*s);
+      scaleInv = natW/dispW;
+      stage.style.width = dispW+'px'; stage.style.height = dispH+'px';
+      baseImg.src = src;
+      sc.width = natW; sc.height = natH;
+      sctx.drawImage(im, 0, 0, natW, natH);
+      // clear old objects
+      [...stage.querySelectorAll('.obj')].forEach(o=>o.remove());
+      selected=null; refreshTextCtls();
+      document.getElementById('empty').style.display='none';
+      stage.style.display='block';
+      setMode('none');
+    };
+    im.src = src;
+  }
+
+  function setMode(m){
+    mode = m;
+    stage.className = 'mode-'+m;
+    ['eyeBtn','coverBtn','textBtn'].forEach(id=>document.getElementById(id).classList.remove('active'));
+    if(m==='eyedrop') document.getElementById('eyeBtn').classList.add('active');
+    if(m==='cover') document.getElementById('coverBtn').classList.add('active');
+    if(m==='text') document.getElementById('textBtn').classList.add('active');
+    // when picking/covering, let clicks fall through overlays to the stage
+    const pass = (m==='eyedrop' || m==='cover');
+    [...stage.querySelectorAll('.obj')].forEach(o=> o.style.pointerEvents = pass?'none':'auto');
+  }
+
+  function setPicked(hex){
+    picked = hex;
+    document.getElementById('swatch').style.background = hex;
+    document.getElementById('hexlabel').textContent = hex.toUpperCase();
+    document.getElementById('manualColor').value = hex;
+  }
+
+  function toHex(r,g,b){ return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join(''); }
+
+  function stagePoint(e){
+    const rect = stage.getBoundingClientRect();
+    return { x: e.clientX-rect.left, y: e.clientY-rect.top };
+  }
+
+  // ---- stage interactions ----
+  stage.addEventListener('mousedown', (e)=>{
+    if(natW===0) return;
+    const p = stagePoint(e);
+    if(mode==='eyedrop'){
+      const nx = Math.floor(p.x*scaleInv), ny = Math.floor(p.y*scaleInv);
+      const d = sctx.getImageData(Math.min(nx,natW-1), Math.min(ny,natH-1), 1, 1).data;
+      setPicked(toHex(d[0],d[1],d[2]));
+      setMode('none');
+      return;
+    }
+    if(mode==='cover'){ startCover(p, e); return; }
+    if(mode==='text'){ addText(p.x, p.y); setMode('none'); return; }
+    if(mode==='none' && e.target===stage || e.target===baseImg){ select(null); }
+  });
+
+  // ---- cover rectangle ----
+  function startCover(p, e){
+    const el = makeObj('cover');
+    el.style.left=p.x+'px'; el.style.top=p.y+'px'; el.style.width='0px'; el.style.height='0px';
+    el.style.background=picked;
+    const move=(ev)=>{ const q=stagePoint(ev); el.style.left=Math.min(p.x,q.x)+'px'; el.style.top=Math.min(p.y,q.y)+'px'; el.style.width=Math.abs(q.x-p.x)+'px'; el.style.height=Math.abs(q.y-p.y)+'px'; };
+    const up=()=>{ document.removeEventListener('mousemove',move); document.removeEventListener('mouseup',up);
+      if(parseInt(el.style.width)<4||parseInt(el.style.height)<4){ el.remove(); } else { setMode('none'); select(el); } };
+    document.addEventListener('mousemove',move); document.addEventListener('mouseup',up);
+  }
+
+  // ---- text ----
+  function addText(x,y){
+    const el = makeObj('text');
+    el.style.left=x+'px'; el.style.top=y+'px';
+    el.style.fontSize='16px'; el.style.fontWeight='400'; el.style.color=picked;
+    el.style.fontFamily="-apple-system,'SF Pro Text','Helvetica Neue',sans-serif";
+    el.textContent='New text';
+    el.addEventListener('dblclick',()=>{ el.contentEditable='true'; el.style.cursor='text'; el.focus(); document.execCommand&&document.getSelection().selectAllChildren(el); });
+    el.addEventListener('blur',()=>{ el.contentEditable='false'; el.style.cursor='move'; syncSelToPanel(); });
+    select(el);
+    // auto-enter edit
+    el.contentEditable='true'; el.style.cursor='text'; el.focus();
+    const range=document.createRange(); range.selectNodeContents(el); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  }
+
+  // ---- generic object: drag + handles ----
+  function makeObj(type){
+    const el = document.createElement('div');
+    el.className = 'obj '+type;
+    const del = document.createElement('div'); del.className='h del'; del.textContent='×';
+    del.addEventListener('mousedown',(e)=>{ e.stopPropagation(); e.preventDefault(); el.remove(); if(selected===el){selected=null;refreshTextCtls();} });
+    el.appendChild(del);
+    if(type==='cover'){
+      const rz=document.createElement('div'); rz.className='h resize';
+      rz.addEventListener('mousedown',(e)=>startResize(el,e));
+      el.appendChild(rz);
+    }
+    el.addEventListener('mousedown',(e)=>{
+      if(el.contentEditable==='true') return;
+      if(e.target.classList.contains('h')) return;
+      if(mode==='eyedrop'||mode==='cover') return;
+      startDrag(el,e);
+    });
+    stage.appendChild(el);
+    return el;
+  }
+
+  function startDrag(el,e){
+    e.preventDefault(); select(el);
+    const rect=stage.getBoundingClientRect();
+    const ox=e.clientX-rect.left-parseFloat(el.style.left);
+    const oy=e.clientY-rect.top-parseFloat(el.style.top);
+    const move=(ev)=>{ el.style.left=(ev.clientX-rect.left-ox)+'px'; el.style.top=(ev.clientY-rect.top-oy)+'px'; };
+    const up=()=>{ document.removeEventListener('mousemove',move); document.removeEventListener('mouseup',up); };
+    document.addEventListener('mousemove',move); document.addEventListener('mouseup',up);
+  }
+  function startResize(el,e){
+    e.stopPropagation(); e.preventDefault();
+    const rect=stage.getBoundingClientRect();
+    const move=(ev)=>{ el.style.width=Math.max(4,ev.clientX-rect.left-parseFloat(el.style.left))+'px'; el.style.height=Math.max(4,ev.clientY-rect.top-parseFloat(el.style.top))+'px'; };
+    const up=()=>{ document.removeEventListener('mousemove',move); document.removeEventListener('mouseup',up); };
+    document.addEventListener('mousemove',move); document.addEventListener('mouseup',up);
+  }
+
+  // ---- selection + panel sync ----
+  function select(el){
+    if(selected) selected.classList.remove('selected');
+    selected = el;
+    if(el){ el.classList.add('selected'); }
+    refreshTextCtls();
+    if(el && el.classList.contains('text')) syncSelToPanel();
+  }
+  function refreshTextCtls(){
+    const box=document.getElementById('textctls');
+    const isText = selected && selected.classList.contains('text');
+    box.classList.toggle('disabled', !isText);
+  }
+  function syncSelToPanel(){
+    if(!selected||!selected.classList.contains('text')) return;
+    document.getElementById('txtContent').value = selected.textContent;
+    document.getElementById('txtSize').value = parseInt(selected.style.fontSize)||16;
+    document.getElementById('txtWeight').value = selected.style.fontWeight||'400';
+  }
+  function updateSelText(){ if(selected&&selected.classList.contains('text')) selected.textContent = document.getElementById('txtContent').value; }
+  function applyTextStyle(){
+    if(!selected||!selected.classList.contains('text')) return;
+    selected.style.fontFamily = document.getElementById('txtFont').value;
+    selected.style.fontSize = (parseInt(document.getElementById('txtSize').value)||16)+'px';
+    selected.style.fontWeight = document.getElementById('txtWeight').value;
+  }
+  function applyPickedToText(){ if(selected&&selected.classList.contains('text')) selected.style.color=picked; }
+  function deleteSelected(){ if(selected){ selected.remove(); selected=null; refreshTextCtls(); } }
+
+  // ---- export ----
+  function exportPng(){
+    if(natW===0){ alert('Upload a screenshot first.'); return; }
+    if(selected) selected.classList.remove('selected');
+    document.body.classList.add('exporting');
+    html2canvas(stage, { scale: scaleInv, backgroundColor:null, useCORS:true, logging:false }).then(canvas=>{
+      document.body.classList.remove('exporting');
+      const a=document.createElement('a'); a.download='edited-screenshot.png'; a.href=canvas.toDataURL('image/png'); a.click();
+    }).catch(err=>{ document.body.classList.remove('exporting'); alert('Export failed: '+err); });
+  }
+
+  // ---- sample fixture ----
+  function loadSample(){
+    const c=document.createElement('canvas'); c.width=390; c.height=420; const x=c.getContext('2d');
+    x.fillStyle='#fff'; x.fillRect(0,0,390,420);
+    x.fillStyle='#8e8e93'; x.font='600 13px -apple-system,sans-serif'; x.textAlign='center';
+    x.fillText('Today 9:41 AM',195,40);
+    // received bubble
+    roundRect(x,20,70,230,44,20,'#e9e9eb');
+    x.fillStyle='#000'; x.font='16px -apple-system,sans-serif'; x.textAlign='left';
+    x.fillText('Are you free tonight?',36,97);
+    // sent bubble
+    roundRect(x,180,140,190,44,20,'#0a7cff');
+    x.fillStyle='#fff'; x.fillText("Can't, I'm studying 😩",196,167);
+    loadImage(c.toDataURL());
+  }
+  function roundRect(x,px,py,w,h,r,fill){ x.fillStyle=fill; x.beginPath(); x.moveTo(px+r,py); x.arcTo(px+w,py,px+w,py+h,r); x.arcTo(px+w,py+h,px,py+h,r); x.arcTo(px,py+h,px,py,r); x.arcTo(px,py,px+w,py,r); x.closePath(); x.fill(); }
+</script>
+</body>
+</html>
